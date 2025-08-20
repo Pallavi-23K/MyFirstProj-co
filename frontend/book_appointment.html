@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Book Appointment - Hospital Management System</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script>
+    function updateDoctors() {
+      var dept = document.getElementById('department').value;
+      var doctors = {
+        cardiology: ['Dr. A Kumar', 'Dr. B Singh'],
+        neurology: ['Dr. C Rao', 'Dr. D Patel'],
+        orthopedics: ['Dr. E Sharma', 'Dr. F Gupta'],
+        pediatrics: ['Dr. G Nair', 'Dr. H Das']
+      };
+      var docSelect = document.getElementById('doctor');
+      docSelect.innerHTML = '';
+      doctors[dept].forEach(function(doc) {
+        var opt = document.createElement('option');
+        opt.value = doc;
+        opt.textContent = doc;
+        docSelect.appendChild(opt);
+      });
+    }
+    // Set min date to today
+    function setMinDate() {
+      var today = new Date();
+      var yyyy = today.getFullYear();
+      var mm = String(today.getMonth() + 1).padStart(2, '0');
+      var dd = String(today.getDate()).padStart(2, '0');
+      var minDate = yyyy + '-' + mm + '-' + dd;
+      document.getElementById('appointment-date').setAttribute('min', minDate);
+    }
+    window.onload = function() {
+      updateDoctors();
+      setMinDate();
+    };
+  </script>
+  <style>
+    .appointment-container {
+      max-width: 500px;
+      margin: 3em auto;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(25, 118, 210, 0.12);
+      padding: 2em;
+    }
+    .appointment-title {
+      color: #1976d2;
+      text-align: center;
+      margin-bottom: 1em;
+    }
+    .form-label {
+      color: #1976d2;
+      font-weight: 500;
+    }
+    .btn-primary {
+      background: #1976d2;
+      border: none;
+    }
+    .btn-primary:hover {
+      background: #1565c0;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="login.html">Login</a>
+    <a href="signup.html">Signup</a>
+    <a href="contact.html">Contact</a>
+    <a href="faq.html">FAQ</a>
+    <a href="feedback.html">Feedback</a>
+  </nav>
+  <div class="appointment-container">
+    <h2 class="appointment-title">Book Appointment</h2>
+    <form>
+      <div class="mb-3">
+        <label class="form-label">Department:</label>
+        <select id="department" class="form-select" onchange="updateDoctors()" required>
+          <option value="cardiology">Cardiology</option>
+          <option value="neurology">Neurology</option>
+          <option value="orthopedics">Orthopedics</option>
+          <option value="pediatrics">Pediatrics</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Doctor:</label>
+        <select id="doctor" class="form-select" required></select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Date:</label>
+        <input type="date" id="appointment-date" class="form-control" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Time:</label>
+        <input type="time" class="form-control" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-100">Book</button>
+    </form>
+  </div>
+</body>
+</html>

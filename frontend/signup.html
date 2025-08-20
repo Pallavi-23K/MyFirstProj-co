@@ -4,6 +4,18 @@
   <meta charset="UTF-8">
   <title>Signup - Hospital Management System</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    function validateSignupForm(e) {
+      var password = document.getElementById('newpassword').value;
+      var passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+      if (!passwordPattern.test(password)) {
+        alert('Password must be at least 8 characters long and include a letter, a number, and a special character.');
+        e.preventDefault();
+        return false;
+      }
+      return true;
+    }
+  </script>
 </head>
 <body>
   <nav>
@@ -12,12 +24,15 @@
     <a href="signup.html">Signup</a>
     <a href="contact.html">Contact</a>
     <a href="faq.html">FAQ</a>
+    <a href="feedback.html">Feedback</a>
   </nav>
   <div class="form-container">
     <h2>Signup</h2>
-    <form id="signupForm">
+    <form id="signupForm" onsubmit="return validateSignupForm(event)">
       <input type="text" id="newusername" placeholder="Username" required><br>
       <input type="password" id="newpassword" placeholder="Password" required><br>
+      <input type="email" id="emailid" placeholder="Email ID" required><br>
+      <input type="tel" id="mobilenumber" placeholder="Mobile Number" pattern="[0-9]{10}" required><br>
       <button type="submit">Signup</button>
     </form>
     <div id="signupMsg"></div>

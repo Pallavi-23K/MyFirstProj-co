@@ -12,7 +12,11 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .then(res => res.json())
       .then(data => {
-        document.getElementById('loginMsg').textContent = data.status === 'success' ? 'Login successful!' : 'Login failed!';
+        if(data.status === 'success') {
+          window.location.href = 'book_appointment.html';
+        } else {
+          document.getElementById('loginMsg').textContent = 'Invalid username or password!';
+        }
       });
     });
   }
@@ -25,12 +29,18 @@ document.addEventListener('DOMContentLoaded', function() {
         method: 'POST',
         body: JSON.stringify({
           username: document.getElementById('newusername').value,
-          password: document.getElementById('newpassword').value
+          password: document.getElementById('newpassword').value,
+          emailid: document.getElementById('emailid').value,
+          mobilenumber: document.getElementById('mobilenumber').value
         })
       })
       .then(res => res.json())
       .then(data => {
-        document.getElementById('signupMsg').textContent = data.status === 'success' ? 'Signup successful!' : 'Signup failed!';
+        if(data.status === 'success') {
+          window.location.href = 'login.html';
+        } else {
+          document.getElementById('signupMsg').textContent = 'Signup failed!';
+        }
       });
     });
   }

@@ -27,5 +27,10 @@
     <None Include="frontend\faq.html" />
     <None Include="frontend\style.css" />
     <None Include="frontend\script.js" />
+    <None Include="frontend\book_appointment.html" />
+    <None Include="frontend\feedback.html" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="backend\users.txt" />
   </ItemGroup>
 </Project>
