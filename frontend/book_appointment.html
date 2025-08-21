@@ -30,7 +30,7 @@
       var mm = String(today.getMonth() + 1).padStart(2, '0');
       var dd = String(today.getDate()).padStart(2, '0');
       var minDate = yyyy + '-' + mm + '-' + dd;
-      document.getElementById('appointment-date').setAttribute('min', minDate);
+      document.getElementById('date').setAttribute('min', minDate);
     }
     window.onload = function() {
       updateDoctors();
@@ -127,7 +127,7 @@
   </nav>
   <div class="appointment-container">
     <h2 class="appointment-title">Book Appointment</h2>
-    <form onsubmit="return bookAppointment(event)">
+    <form id="bookForm">
       <div class="mb-3">
         <label class="form-label">Department:</label>
         <select id="department" class="form-select" onchange="updateDoctors()" required>
@@ -143,14 +143,16 @@
       </div>
       <div class="mb-3">
         <label class="form-label">Date:</label>
-        <input type="date" id="appointment-date" class="form-control" required>
+        <input type="date" id="date" class="form-control" required>
       </div>
       <div class="mb-3">
         <label class="form-label">Time:</label>
-        <input type="time" id="appointment-time" class="form-control" required>
+        <input type="time" id="time" class="form-control" required>
       </div>
+      <div id="bookMsg" class="mb-3"></div>
       <button type="submit" class="btn btn-primary w-100">Book</button>
     </form>
   </div>
+  <script src="script.js"></script>
 </body>
 </html>

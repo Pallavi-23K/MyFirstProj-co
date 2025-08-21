@@ -8,10 +8,54 @@
 #include <algorithm>
 #include <winsock2.h>
 #pragma comment(lib, "ws2_32.lib")
+// MySQL Connector/C++
+#include "mysql_connection.h"
+#include <cppconn/driver.h>
+#include <cppconn/statement.h>
+#include <cppconn/resultset.h>
+#include <cppconn/prepared_statement.h>
 
 #define PORT 8080
 
 std::mutex user_mutex;
+
+// MySQL globals
+sql::Driver* driver;
+sql::Connection* con;
+
+void connect_db() {
+    driver = get_driver_instance();
+    // Connect to MySQL WITHOUT specifying schema
+    con = driver->connect("tcp://127.0.0.1:3306", "root", "Pallavi23@");
+}
+
+void setupDatabase() {
+    sql::Statement* stmt = con->createStatement();
+    // Create the database if it doesn't exist
+    stmt->execute("CREATE DATABASE IF NOT EXISTS hospitalapp");
+    con->setSchema("hospitalapp");
+    // Create the users table if it doesn't exist
+    stmt->execute(
+        "CREATE TABLE IF NOT EXISTS users ("
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "username VARCHAR(100) UNIQUE NOT NULL, "
+        "password VARCHAR(255) NOT NULL, "
+        "email VARCHAR(255) UNIQUE NOT NULL, "
+        "mobilenumber VARCHAR(20))"
+    );
+    // Create the appointments table if it doesn't exist
+    stmt->execute(
+        "CREATE TABLE IF NOT EXISTS appointments ("
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "username VARCHAR(100) NOT NULL, "
+        "department VARCHAR(100) NOT NULL, "
+        "doctor VARCHAR(100) NOT NULL, "
+        "date VARCHAR(20) NOT NULL, "
+        "time VARCHAR(20) NOT NULL)"
+    );
+    con->commit();
+    delete stmt;
+}
 
 struct User {
     std::string username;
@@ -19,28 +63,6 @@ struct User {
     std::string emailid;
     std::string mobilenumber;
 };
-
-std::vector<User> users;
-
-void load_users() {
-    std::ifstream fin("users.txt");
-    if (!fin) return;
-    std::string line;
-    while (std::getline(fin, line)) {
-        std::istringstream iss(line);
-        User u;
-        std::getline(iss, u.username, ',');
-        std::getline(iss, u.password, ',');
-        std::getline(iss, u.emailid, ',');
-        std::getline(iss, u.mobilenumber, ',');
-        if (!u.username.empty()) users.push_back(u);
-    }
-}
-
-void save_user(const User& u) {
-    std::ofstream fout("users.txt", std::ios::app);
-    fout << u.username << "," << u.password << "," << u.emailid << "," << u.mobilenumber << "\n";
-}
 
 std::string get_mime_type(const std::string& path) {
     if (path.find(".html") != std::string::npos) return "text/html";
@@ -128,18 +150,22 @@ void handle_client(SOCKET client_socket) {
         if (path == "/api/emails") {
             std::ostringstream oss;
             oss << "[";
-            {
-                std::lock_guard<std::mutex> lock(user_mutex);
-                for (size_t i = 0; i < users.size(); ++i) {
-                    oss << '\"' << users[i].emailid << '\"';
-                    if (i + 1 < users.size()) oss << ",";
+            try {
+                std::unique_ptr<sql::Statement> stmt(con->createStatement());
+                std::unique_ptr<sql::ResultSet> res(stmt->executeQuery("SELECT email FROM users"));
+                bool first = true;
+                while (res->next()) {
+                    if (!first) oss << ",";
+                    oss << '\"' << res->getString("email") << '\"';
+                    first = false;
                 }
+            } catch (sql::SQLException& e) {
+                // If DB error, return empty array
             }
             oss << "]";
             std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + oss.str();
             send(client_socket, resp.c_str(), resp.size(), 0);
         } else if (path.find("/api/my_appointments") == 0) {
-            // Parse username from query string
             auto pos = path.find("username=");
             std::string username;
             if (pos != std::string::npos) {
@@ -147,16 +173,23 @@ void handle_client(SOCKET client_socket) {
             }
             std::ostringstream oss;
             oss << "[";
-            {
-                std::lock_guard<std::mutex> lock(appointment_mutex);
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "SELECT department, doctor, date, time FROM appointments WHERE username=?"
+                ));
+                pstmt->setString(1, username);
+                std::unique_ptr<sql::ResultSet> res(pstmt->executeQuery());
                 bool first = true;
-                for (const auto& a : appointments) {
-                    if (a.username == username) {
-                        if (!first) oss << ",";
-                        oss << "{\"department\":\"" << a.department << "\",\"doctor\":\"" << a.doctor << "\",\"date\":\"" << a.date << "\",\"time\":\"" << a.time << "\"}";
-                        first = false;
-                    }
+                while (res->next()) {
+                    if (!first) oss << ",";
+                    oss << "{\"department\":\"" << res->getString("department")
+                        << "\",\"doctor\":\"" << res->getString("doctor")
+                        << "\",\"date\":\"" << res->getString("date")
+                        << "\",\"time\":\"" << res->getString("time") << "\"}";
+                    first = false;
                 }
+            } catch (sql::SQLException& e) {
+                // Return empty array on error
             }
             oss << "]";
             std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + oss.str();
@@ -188,20 +221,99 @@ void handle_client(SOCKET client_socket) {
                 if (end == std::string::npos) return std::string("");
                 return body.substr(pos + 1, end - pos - 1);
             };
-            Appointment a;
-            a.username = get_val(body, "username");
-            a.department = get_val(body, "department");
-            a.doctor = get_val(body, "doctor");
-            a.date = get_val(body, "date");
-            a.time = get_val(body, "time");
+            std::string username = get_val(body, "username");
+            std::string department = get_val(body, "department");
+            std::string doctor = get_val(body, "doctor");
+            std::string date = get_val(body, "date");
+            std::string time = get_val(body, "time");
             std::string resp;
-            if (a.username.empty() || a.department.empty() || a.doctor.empty() || a.date.empty() || a.time.empty()) {
+            if (username.empty() || department.empty() || doctor.empty() || date.empty() || time.empty()) {
                 resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             } else {
-                std::lock_guard<std::mutex> lock(appointment_mutex);
-                appointments.push_back(a);
-                save_appointment(a);
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                try {
+                    std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                        "INSERT INTO appointments (username, department, doctor, date, time) VALUES (?, ?, ?, ?, ?)"
+                    ));
+                    pstmt->setString(1, username);
+                    pstmt->setString(2, department);
+                    pstmt->setString(3, doctor);
+                    pstmt->setString(4, date);
+                    pstmt->setString(5, time);
+                    pstmt->execute();
+                    con->commit();
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } catch (sql::SQLException& e) {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+                }
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/signup") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            User u;
+            u.username = get_val(body, "username");
+            u.password = get_val(body, "password");
+            u.emailid = get_val(body, "emailid");
+            u.mobilenumber = get_val(body, "mobilenumber");
+            std::string resp;
+            if (u.username.empty() || u.password.empty() || u.emailid.empty() || u.mobilenumber.empty() || !is_valid_password(u.password)) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            } else {
+                try {
+                    std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                        "INSERT INTO users (username, password, email, mobilenumber) VALUES (?, ?, ?, ?)"
+                    ));
+                    pstmt->setString(1, u.username);
+                    pstmt->setString(2, u.password);
+                    pstmt->setString(3, u.emailid);
+                    pstmt->setString(4, u.mobilenumber);
+                    pstmt->execute();
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } catch (sql::SQLException& e) {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+                }
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/login") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            std::string username = get_val(body, "username");
+            std::string password = get_val(body, "password");
+            std::string resp;
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "SELECT * FROM users WHERE username=? AND password=?"
+                ));
+                pstmt->setString(1, username);
+                pstmt->setString(2, password);
+                std::unique_ptr<sql::ResultSet> res(pstmt->executeQuery());
+                if (res->next()) {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } else {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+                }
+            } catch (sql::SQLException& e) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             }
             send(client_socket, resp.c_str(), resp.size(), 0);
         } else if (path == "/api/forgot_username") {
@@ -219,23 +331,20 @@ void handle_client(SOCKET client_socket) {
             };
             std::string emailid = get_val(body, "emailid");
             std::string resp;
-            bool found = false;
-            std::string username;
-            {
-                std::lock_guard<std::mutex> lock(user_mutex);
-                for (const auto& u : users) {
-                    if (u.emailid == emailid) {
-                        username = u.username;
-                        found = true;
-                        break;
-                    }
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "SELECT username FROM users WHERE email=?"
+                ));
+                pstmt->setString(1, emailid);
+                std::unique_ptr<sql::ResultSet> res(pstmt->executeQuery());
+                if (res->next()) {
+                    std::string username = res->getString("username");
+                    std::cout << "[SIMULATED EMAIL] Username for " << emailid << ": " << username << std::endl;
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } else {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
                 }
-            }
-            if (found) {
-                // Simulate sending email (in real app, integrate SMTP)
-                std::cout << "[SIMULATED EMAIL] Username for " << emailid << ": " << username << std::endl;
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
-            } else {
+            } catch (sql::SQLException& e) {
                 resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             }
             send(client_socket, resp.c_str(), resp.size(), 0);
@@ -254,23 +363,20 @@ void handle_client(SOCKET client_socket) {
             };
             std::string emailid = get_val(body, "emailid");
             std::string resp;
-            bool found = false;
-            std::string password;
-            {
-                std::lock_guard<std::mutex> lock(user_mutex);
-                for (const auto& u : users) {
-                    if (u.emailid == emailid) {
-                        password = u.password;
-                        found = true;
-                        break;
-                    }
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "SELECT password FROM users WHERE email=?"
+                ));
+                pstmt->setString(1, emailid);
+                std::unique_ptr<sql::ResultSet> res(pstmt->executeQuery());
+                if (res->next()) {
+                    std::string password = res->getString("password");
+                    std::cout << "[SIMULATED EMAIL] Password for " << emailid << ": " << password << std::endl;
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } else {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
                 }
-            }
-            if (found) {
-                // Simulate sending email (in real app, integrate SMTP)
-                std::cout << "[SIMULATED EMAIL] Password for " << emailid << ": " << password << std::endl;
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
-            } else {
+            } catch (sql::SQLException& e) {
                 resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             }
             send(client_socket, resp.c_str(), resp.size(), 0);
@@ -293,22 +399,23 @@ void handle_client(SOCKET client_socket) {
             std::string new_date = get_val(body, "new_date");
             std::string new_time = get_val(body, "new_time");
             std::string resp;
-            bool found = false;
-            {
-                std::lock_guard<std::mutex> lock(appointment_mutex);
-                for (auto& a : appointments) {
-                    if (a.username == username && a.date == old_date && a.time == old_time) {
-                        a.date = new_date;
-                        a.time = new_time;
-                        found = true;
-                        break;
-                    }
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "UPDATE appointments SET date=?, time=? WHERE username=? AND date=? AND time=?"
+                ));
+                pstmt->setString(1, new_date);
+                pstmt->setString(2, new_time);
+                pstmt->setString(3, username);
+                pstmt->setString(4, old_date);
+                pstmt->setString(5, old_time);
+                int affected = pstmt->executeUpdate();
+                con->commit();
+                if (affected > 0) {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+                } else {
+                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
                 }
-                if (found) save_all_appointments();
-            }
-            if (found) {
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
-            } else {
+            } catch (sql::SQLException& e) {
                 resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             }
             send(client_socket, resp.c_str(), resp.size(), 0);
@@ -328,83 +435,23 @@ void handle_client(SOCKET client_socket) {
             std::string username = get_val(body, "username");
             std::string date = get_val(body, "date");
             std::string time = get_val(body, "time");
-            bool found = false;
-            {
-                std::lock_guard<std::mutex> lock(appointment_mutex);
-                auto it = std::remove_if(appointments.begin(), appointments.end(), [&](const Appointment& a) {
-                    return a.username == username && a.date == date && a.time == time;
-                });
-                if (it != appointments.end()) {
-                    appointments.erase(it, appointments.end());
-                    found = true;
-                    save_all_appointments();
-                }
-            }
             std::string resp;
-            if (found) {
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
-            } else {
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
-            }
-            send(client_socket, resp.c_str(), resp.size(), 0);
-        } else if (path == "/api/signup") {
-            std::string body = request.substr(request.find("\r\n\r\n") + 4);
-            // crude JSON parse
-            auto get_val = [](const std::string& body, const std::string& key) {
-                auto pos = body.find('"' + key + '"');
-                if (pos == std::string::npos) return std::string("");
-                pos = body.find(':', pos);
-                if (pos == std::string::npos) return std::string("");
-                pos = body.find_first_of("\"", pos);
-                if (pos == std::string::npos) return std::string("");
-                auto end = body.find('"', pos + 1);
-                if (end == std::string::npos) return std::string("");
-                return body.substr(pos + 1, end - pos - 1);
-            };
-            User u;
-            u.username = get_val(body, "username");
-            u.password = get_val(body, "password");
-            u.emailid = get_val(body, "emailid");
-            u.mobilenumber = get_val(body, "mobilenumber");
-            std::string resp;
-            if (u.username.empty() || u.password.empty() || u.emailid.empty() || u.mobilenumber.empty() || !is_valid_password(u.password)) {
-                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
-            } else {
-                std::lock_guard<std::mutex> lock(user_mutex);
-                auto it = std::find_if(users.begin(), users.end(), [&](const User& user){ return user.username == u.username; });
-                if (it == users.end()) {
-                    users.push_back(u);
-                    save_user(u);
+            try {
+                std::unique_ptr<sql::PreparedStatement> pstmt(con->prepareStatement(
+                    "DELETE FROM appointments WHERE username=? AND date=? AND time=?"
+                ));
+                pstmt->setString(1, username);
+                pstmt->setString(2, date);
+                pstmt->setString(3, time);
+                int affected = pstmt->executeUpdate();
+                con->commit();
+                if (affected > 0) {
                     resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
                 } else {
                     resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
                 }
-            }
-            send(client_socket, resp.c_str(), resp.size(), 0);
-        } else if (path == "/api/login") {
-            std::string body = request.substr(request.find("\r\n\r\n") + 4);
-            auto get_val = [](const std::string& body, const std::string& key) {
-                auto pos = body.find('"' + key + '"');
-                if (pos == std::string::npos) return std::string("");
-                pos = body.find(':', pos);
-                if (pos == std::string::npos) return std::string("");
-                pos = body.find_first_of("\"", pos);
-                if (pos == std::string::npos) return std::string("");
-                auto end = body.find('"', pos + 1);
-                if (end == std::string::npos) return std::string("");
-                return body.substr(pos + 1, end - pos - 1);
-            };
-            std::string username = get_val(body, "username");
-            std::string password = get_val(body, "password");
-            std::string resp;
-            {
-                std::lock_guard<std::mutex> lock(user_mutex);
-                auto it = std::find_if(users.begin(), users.end(), [&](const User& user){ return user.username == username && user.password == password; });
-                if (it != users.end()) {
-                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
-                } else {
-                    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
-                }
+            } catch (sql::SQLException& e) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
             }
             send(client_socket, resp.c_str(), resp.size(), 0);
         }
@@ -413,7 +460,8 @@ void handle_client(SOCKET client_socket) {
 }
 
 int main() {
-    load_users();
+    connect_db();
+    setupDatabase();
     load_appointments();
     WSADATA wsaData;
     WSAStartup(MAKEWORD(2,2), &wsaData);
