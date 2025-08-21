@@ -68,6 +68,45 @@ bool is_valid_password(const std::string& password) {
     return has_alpha && has_digit && has_special;
 }
 
+struct Appointment {
+    std::string username;
+    std::string department;
+    std::string doctor;
+    std::string date;
+    std::string time;
+};
+
+std::mutex appointment_mutex;
+std::vector<Appointment> appointments;
+
+void load_appointments() {
+    std::ifstream fin("appointments.txt");
+    if (!fin) return;
+    std::string line;
+    while (std::getline(fin, line)) {
+        std::istringstream iss(line);
+        Appointment a;
+        std::getline(iss, a.username, ',');
+        std::getline(iss, a.department, ',');
+        std::getline(iss, a.doctor, ',');
+        std::getline(iss, a.date, ',');
+        std::getline(iss, a.time, ',');
+        if (!a.username.empty()) appointments.push_back(a);
+    }
+}
+
+void save_appointment(const Appointment& a) {
+    std::ofstream fout("appointments.txt", std::ios::app);
+    fout << a.username << "," << a.department << "," << a.doctor << "," << a.date << "," << a.time << "\n";
+}
+
+void save_all_appointments() {
+    std::ofstream fout("appointments.txt", std::ios::trunc);
+    for (const auto& a : appointments) {
+        fout << a.username << "," << a.department << "," << a.doctor << "," << a.date << "," << a.time << "\n";
+    }
+}
+
 void handle_client(SOCKET client_socket) {
     char buffer[4096];
     int bytesReceived = recv(client_socket, buffer, sizeof(buffer) - 1, 0);
@@ -99,6 +138,29 @@ void handle_client(SOCKET client_socket) {
             oss << "]";
             std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + oss.str();
             send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path.find("/api/my_appointments") == 0) {
+            // Parse username from query string
+            auto pos = path.find("username=");
+            std::string username;
+            if (pos != std::string::npos) {
+                username = path.substr(pos + 9);
+            }
+            std::ostringstream oss;
+            oss << "[";
+            {
+                std::lock_guard<std::mutex> lock(appointment_mutex);
+                bool first = true;
+                for (const auto& a : appointments) {
+                    if (a.username == username) {
+                        if (!first) oss << ",";
+                        oss << "{\"department\":\"" << a.department << "\",\"doctor\":\"" << a.doctor << "\",\"date\":\"" << a.date << "\",\"time\":\"" << a.time << "\"}";
+                        first = false;
+                    }
+                }
+            }
+            oss << "]";
+            std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + oss.str();
+            send(client_socket, resp.c_str(), resp.size(), 0);
         } else {
             std::string content = read_file(file_path);
             if (content.empty()) {
@@ -113,7 +175,179 @@ void handle_client(SOCKET client_socket) {
             }
         }
     } else if (method == "POST") {
-        if (path == "/api/signup") {
+        if (path == "/api/book_appointment") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            Appointment a;
+            a.username = get_val(body, "username");
+            a.department = get_val(body, "department");
+            a.doctor = get_val(body, "doctor");
+            a.date = get_val(body, "date");
+            a.time = get_val(body, "time");
+            std::string resp;
+            if (a.username.empty() || a.department.empty() || a.doctor.empty() || a.date.empty() || a.time.empty()) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            } else {
+                std::lock_guard<std::mutex> lock(appointment_mutex);
+                appointments.push_back(a);
+                save_appointment(a);
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/forgot_username") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            std::string emailid = get_val(body, "emailid");
+            std::string resp;
+            bool found = false;
+            std::string username;
+            {
+                std::lock_guard<std::mutex> lock(user_mutex);
+                for (const auto& u : users) {
+                    if (u.emailid == emailid) {
+                        username = u.username;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found) {
+                // Simulate sending email (in real app, integrate SMTP)
+                std::cout << "[SIMULATED EMAIL] Username for " << emailid << ": " << username << std::endl;
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+            } else {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/forgot_password") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            std::string emailid = get_val(body, "emailid");
+            std::string resp;
+            bool found = false;
+            std::string password;
+            {
+                std::lock_guard<std::mutex> lock(user_mutex);
+                for (const auto& u : users) {
+                    if (u.emailid == emailid) {
+                        password = u.password;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found) {
+                // Simulate sending email (in real app, integrate SMTP)
+                std::cout << "[SIMULATED EMAIL] Password for " << emailid << ": " << password << std::endl;
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+            } else {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/reschedule_appointment") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            std::string username = get_val(body, "username");
+            std::string old_date = get_val(body, "old_date");
+            std::string old_time = get_val(body, "old_time");
+            std::string new_date = get_val(body, "new_date");
+            std::string new_time = get_val(body, "new_time");
+            std::string resp;
+            bool found = false;
+            {
+                std::lock_guard<std::mutex> lock(appointment_mutex);
+                for (auto& a : appointments) {
+                    if (a.username == username && a.date == old_date && a.time == old_time) {
+                        a.date = new_date;
+                        a.time = new_time;
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) save_all_appointments();
+            }
+            if (found) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+            } else {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/cancel_appointment") {
+            std::string body = request.substr(request.find("\r\n\r\n") + 4);
+            auto get_val = [](const std::string& body, const std::string& key) {
+                auto pos = body.find('"' + key + '"');
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find(':', pos);
+                if (pos == std::string::npos) return std::string("");
+                pos = body.find_first_of("\"", pos);
+                if (pos == std::string::npos) return std::string("");
+                auto end = body.find('"', pos + 1);
+                if (end == std::string::npos) return std::string("");
+                return body.substr(pos + 1, end - pos - 1);
+            };
+            std::string username = get_val(body, "username");
+            std::string date = get_val(body, "date");
+            std::string time = get_val(body, "time");
+            bool found = false;
+            {
+                std::lock_guard<std::mutex> lock(appointment_mutex);
+                auto it = std::remove_if(appointments.begin(), appointments.end(), [&](const Appointment& a) {
+                    return a.username == username && a.date == date && a.time == time;
+                });
+                if (it != appointments.end()) {
+                    appointments.erase(it, appointments.end());
+                    found = true;
+                    save_all_appointments();
+                }
+            }
+            std::string resp;
+            if (found) {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"success\"}";
+            } else {
+                resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"fail\"}";
+            }
+            send(client_socket, resp.c_str(), resp.size(), 0);
+        } else if (path == "/api/signup") {
             std::string body = request.substr(request.find("\r\n\r\n") + 4);
             // crude JSON parse
             auto get_val = [](const std::string& body, const std::string& key) {
@@ -180,6 +414,7 @@ void handle_client(SOCKET client_socket) {
 
 int main() {
     load_users();
+    load_appointments();
     WSADATA wsaData;
     WSAStartup(MAKEWORD(2,2), &wsaData);
 

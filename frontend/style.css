@@ -6,19 +6,28 @@ body {
   color: #222;
 }
 nav {
-  background: #1976d2;
-  padding: 1em;
+  position: relative;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e0e0e0;
+  min-height: 56px;
+  padding: 0.5em 2em 0.5em 2em;
   display: flex;
-  gap: 2em;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1.2em;
 }
 nav a {
-  color: #fff;
+  color: #1976d2;
   text-decoration: none;
-  font-weight: bold;
-  transition: color 0.2s;
+  font-weight: 500;
+  font-size: 1.05em;
+  padding: 0.5em 0.9em;
+  border-radius: 20px;
+  transition: background 0.2s, color 0.2s;
 }
-nav a:hover {
-  color: #ffeb3b;
+nav a:hover, nav a.active {
+  background: #1976d2;
+  color: #fff;
 }
 header {
   text-align: center;
@@ -52,4 +61,33 @@ button {
 }
 button:hover {
   background: #1565c0;
+}
+.logout-btn {
+  margin-left: auto;
+  padding: 0.25em 0.9em;
+  font-size: 0.95em;
+  border-radius: 16px;
+  background: #e53935;
+  color: #fff;
+  border: none;
+  transition: background 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(229,57,53,0.08);
+  height: 2em;
+  min-width: 70px;
+  max-width: 110px;
+  white-space: nowrap;
+}
+.logout-btn span {
+  font-size: 0.95em;
+}
+.logout-btn svg {
+  margin-right: 0.2em;
+}
+.logout-btn:hover {
+  background: #b71c1c;
+  color: #fff;
 }

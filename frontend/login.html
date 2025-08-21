@@ -20,9 +20,54 @@
       <input type="text" id="username" placeholder="Username" required><br>
       <input type="password" id="password" placeholder="Password" required><br>
       <button type="submit">Login</button>
+      <div style="margin-top: 1em;">
+        <a href="#" id="forgotUsername" style="margin-right: 1em; font-size:0.95em;">Forgot Username?</a>
+        <a href="#" id="forgotPassword" style="font-size:0.95em;">Forgot Password?</a>
+      </div>
     </form>
     <div id="loginMsg"></div>
+    <div id="forgotSection" style="margin-top:1em;"></div>
   </div>
   <script src="script.js"></script>
+  <script>
+    document.getElementById('forgotUsername').onclick = function(e) {
+      e.preventDefault();
+      document.getElementById('forgotSection').innerHTML = '<div class="card card-body"><b>Forgot Username?</b><br><input type="email" id="forgotUserEmail" class="form-control mb-2" placeholder="Enter your registered email"><button class="btn btn-primary btn-sm" onclick="sendForgotUsername()">Send Username</button><div id="forgotUserMsg" class="mt-2"></div></div>';
+    };
+    document.getElementById('forgotPassword').onclick = function(e) {
+      e.preventDefault();
+      document.getElementById('forgotSection').innerHTML = '<div class="card card-body"><b>Forgot Password?</b><br><input type="email" id="forgotPassEmail" class="form-control mb-2" placeholder="Enter your registered email"><button class="btn btn-primary btn-sm" onclick="sendForgotPassword()">Send Password</button><div id="forgotPassMsg" class="mt-2"></div></div>';
+    };
+    function sendForgotUsername() {
+      var email = document.getElementById('forgotUserEmail').value.trim();
+      fetch('/api/forgot_username', {
+        method: 'POST',
+        body: JSON.stringify({ emailid: email })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if(data.status === 'success') {
+          document.getElementById('forgotUserMsg').innerHTML = '<span class="text-success">Your username has been sent to your email address.</span>';
+        } else {
+          document.getElementById('forgotUserMsg').innerHTML = '<span class="text-danger">Email not found. Please contact support at <a href="mailto:support@hospital.com">support@hospital.com</a>.</span>';
+        }
+      });
+    }
+    function sendForgotPassword() {
+      var email = document.getElementById('forgotPassEmail').value.trim();
+      fetch('/api/forgot_password', {
+        method: 'POST',
+        body: JSON.stringify({ emailid: email })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if(data.status === 'success') {
+          document.getElementById('forgotPassMsg').innerHTML = '<span class="text-success">Your password has been sent to your email address.</span>';
+        } else {
+          document.getElementById('forgotPassMsg').innerHTML = '<span class="text-danger">Email not found. Please contact support at <a href="mailto:support@hospital.com">support@hospital.com</a>.</span>';
+        }
+      });
+    }
+  </script>
 </body>
 </html>

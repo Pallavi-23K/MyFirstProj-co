@@ -132,11 +132,13 @@
     <None Include="frontend\feedback.html" />
     <None Include="frontend\index.html" />
     <None Include="frontend\login.html" />
+    <None Include="frontend\my_appointments.html" />
     <None Include="frontend\script.js" />
     <None Include="frontend\signup.html" />
     <None Include="frontend\style.css" />
   </ItemGroup>
   <ItemGroup>
+    <Text Include="backend\appointments.txt" />
     <Text Include="backend\users.txt" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

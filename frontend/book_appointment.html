@@ -36,6 +36,10 @@
       updateDoctors();
       setMinDate();
     };
+    function logoutUser() {
+      localStorage.removeItem('username');
+      window.location.href = 'index.html';
+    }
   </script>
   <style>
     .appointment-container {
@@ -62,6 +66,50 @@
     .btn-primary:hover {
       background: #1565c0;
     }
+    nav {
+      position: relative;
+      background: #f8f9fa;
+      border-bottom: 1px solid #e0e0e0;
+      min-height: 56px;
+      padding: 0.5em 2em 0.5em 2em;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 1.2em;
+    }
+    nav a {
+      color: #1976d2;
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 1.05em;
+      padding: 0.5em 0.9em;
+      border-radius: 20px;
+      transition: background 0.2s, color 0.2s;
+    }
+    nav a:hover, nav a.active {
+      background: #1976d2;
+      color: #fff;
+    }
+    .logout-btn {
+      margin-left: auto;
+      padding: 0.35em 1.2em;
+      font-size: 1em;
+      border-radius: 20px;
+      background: #e53935;
+      color: #fff;
+      border: none;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+      font-weight: 500;
+      box-shadow: 0 2px 8px rgba(229,57,53,0.08);
+      height: 2.2em;
+    }
+    .logout-btn:hover {
+      background: #b71c1c;
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -72,10 +120,14 @@
     <a href="contact.html">Contact</a>
     <a href="faq.html">FAQ</a>
     <a href="feedback.html">Feedback</a>
+    <button class="logout-btn" onclick="logoutUser()" title="Logout">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-box-arrow-right" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M10 12.5a.5.5 0 0 1 .5-.5h3.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L14.293 13H10.5a.5.5 0 0 1-.5-.5z"/><path fill-rule="evenodd" d="M4.5 8a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5z"/></svg>
+      <span>Logout</span>
+    </button>
   </nav>
   <div class="appointment-container">
     <h2 class="appointment-title">Book Appointment</h2>
-    <form>
+    <form onsubmit="return bookAppointment(event)">
       <div class="mb-3">
         <label class="form-label">Department:</label>
         <select id="department" class="form-select" onchange="updateDoctors()" required>
@@ -95,7 +147,7 @@
       </div>
       <div class="mb-3">
         <label class="form-label">Time:</label>
-        <input type="time" class="form-control" required>
+        <input type="time" id="appointment-time" class="form-control" required>
       </div>
       <button type="submit" class="btn btn-primary w-100">Book</button>
     </form>

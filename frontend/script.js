@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(res => res.json())
       .then(data => {
         if(data.status === 'success') {
+          localStorage.setItem('username', document.getElementById('username').value);
           window.location.href = 'book_appointment.html';
         } else {
           document.getElementById('loginMsg').textContent = 'Invalid username or password!';

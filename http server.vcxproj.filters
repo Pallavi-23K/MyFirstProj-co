@@ -29,8 +29,10 @@
     <None Include="frontend\script.js" />
     <None Include="frontend\book_appointment.html" />
     <None Include="frontend\feedback.html" />
+    <None Include="frontend\my_appointments.html" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="backend\users.txt" />
+    <Text Include="backend\appointments.txt" />
   </ItemGroup>
 </Project>

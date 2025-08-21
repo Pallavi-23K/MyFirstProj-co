@@ -3,3 +3,4 @@ PallaviK,Pallavi23@,pallavikundapur23@gmail.com,1234567891
 Pallavi,pallu@123,pkundapur23@gmail.com,1234567891
 laxmi,Pallavi23@,pkund9@gmail.com,1234567891
 Prashanth,Pallavi23@,pkundapur14@gmail.com,1234567891
+pranamya,Pallavi23@,pkund9@gmail.com,1234567891

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>My Appointments - Hospital Management System</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    .appointments-container { max-width: 700px; margin: 3em auto; background: #fff; border-radius: 16px; box-shadow: 0 4px 24px rgba(25, 118, 210, 0.12); padding: 2em; }
+    .appointments-title { color: #1976d2; text-align: center; margin-bottom: 1em; }
+    .table th, .table td { vertical-align: middle; }
+    .btn-reschedule { background: #ffeb3b; color: #1976d2; border: none; }
+    .btn-reschedule:hover { background: #ffe066; }
+    .btn-cancel { background: #e53935; color: #fff; border: none; }
+    .btn-cancel:hover { background: #b71c1c; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="login.html">Login</a>
+    <a href="signup.html">Signup</a>
+    <a href="contact.html">Contact</a>
+    <a href="faq.html">FAQ</a>
+    <a href="feedback.html">Feedback</a>
+  </nav>
+  <div class="appointments-container">
+    <h2 class="appointments-title">My Appointments</h2>
+    <div id="appointmentsTable"></div>
+    <button class="btn btn-secondary mt-3" onclick="window.location.href='book_appointment.html'">Previous Page</button>
+  </div>
+  <script>
+    // Get username from localStorage (set on login/booking)
+    const username = localStorage.getItem('username');
+    if (!username) {
+      document.getElementById('appointmentsTable').innerHTML = '<div class="alert alert-warning">Please login to view your appointments.</div>';
+    } else {
+      fetch(`/api/my_appointments?username=${encodeURIComponent(username)}`)
+        .then(res => res.json())
+        .then(data => {
+          if (!data.length) {
+            document.getElementById('appointmentsTable').innerHTML = '<div class="alert alert-info">No appointments found.</div>';
+            return;
+          }
+          let html = '<table class="table table-bordered"><thead><tr><th>Department</th><th>Doctor</th><th>Date</th><th>Time</th><th>Actions</th></tr></thead><tbody>';
+          data.forEach((a, idx) => {
+            html += `<tr><td>${a.department}</td><td>${a.doctor}</td><td><span id="date-${idx}">${a.date}</span></td><td><span id="time-${idx}">${a.time}</span></td><td>` +
+              `<button class="btn btn-reschedule btn-sm" onclick="showReschedule(${idx}, '${a.date}', '${a.time}')">Reschedule</button> ` +
+              `<button class="btn btn-cancel btn-sm" onclick="cancelAppointment('${a.date}', '${a.time}')">Cancel</button></td></tr>`;
+          });
+          html += '</tbody></table>';
+          html += '<div id="rescheduleSection"></div>';
+          document.getElementById('appointmentsTable').innerHTML = html;
+        });
+    }
+    function showReschedule(idx, oldDate, oldTime) {
+      document.getElementById('rescheduleSection').innerHTML = `
+        <div class="card card-body mt-3">
+          <h5>Reschedule Appointment</h5>
+          <form onsubmit="rescheduleAppointment(event, ${idx}, '${oldDate}', '${oldTime}')">
+            <div class="mb-2"><label>New Date: <input type="date" id="newDate" class="form-control" required></label></div>
+            <div class="mb-2"><label>New Time: <input type="time" id="newTime" class="form-control" required></label></div>
+            <button type="submit" class="btn btn-primary">Reschedule</button>
+          </form>
+        </div>
+      `;
+      // Set min date to today
+      var today = new Date();
+      var yyyy = today.getFullYear();
+      var mm = String(today.getMonth() + 1).padStart(2, '0');
+      var dd = String(today.getDate()).padStart(2, '0');
+      var minDate = yyyy + '-' + mm + '-' + dd;
+      document.getElementById('newDate').setAttribute('min', minDate);
+    }
+    function rescheduleAppointment(e, idx, oldDate, oldTime) {
+      e.preventDefault();
+      const newDate = document.getElementById('newDate').value;
+      const newTime = document.getElementById('newTime').value;
+      fetch('/api/reschedule_appointment', {
+        method: 'POST',
+        body: JSON.stringify({ username, old_date: oldDate, old_time: oldTime, new_date: newDate, new_time: newTime })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success') {
+          alert('Appointment rescheduled!');
+          location.reload();
+        } else {
+          alert('Failed to reschedule.');
+        }
+      });
+    }
+    function cancelAppointment(date, time) {
+      if (!confirm('Are you sure you want to cancel this appointment?')) return;
+      fetch('/api/cancel_appointment', {
+        method: 'POST',
+        body: JSON.stringify({ username, date, time })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success') {
+          alert('Appointment cancelled.');
+          location.reload();
+        } else {
+          alert('Failed to cancel.');
+        }
+      });
+    }
+  </script>
+</body>
+</html>
